@@ -1,5 +1,7 @@
 # NOVA · Partículas WebGL
 
+**Demo en vivo:** https://chuchivic.github.io/nova-particles/
+
 Aplicación web interactiva de partículas de alto rendimiento: **hasta 150.000 partículas a 60 FPS**.
 Toda la simulación ocurre en la GPU (un único `THREE.Points` con `ShaderMaterial` en GLSL), con
 bloom suave, estelas aditivas y cuatro modos que se mezclan suavemente.
@@ -84,3 +86,19 @@ Y abre en el navegador:
   procedurales en el fragment shader (sin texturas por partícula).
 - Post-proceso: `AfterimagePass` (estela) + `UnrealBloomPass` (bloom) + `OutputPass`.
 - `devicePixelRatio` limitado a 2 para evitar costes desproporcionados en pantallas 4K.
+
+---
+
+## 6. Publicación en GitHub Pages
+
+El repositorio `chuchivic/nova-particles` publica la rama `main` (raíz) con GitHub Pages.
+No hay paso de build: es un sitio estático y Three.js se carga por CDN.
+
+- URL pública: https://chuchivic.github.io/nova-particles/
+- Cada `git push` a `main` regenera el sitio automáticamente en ~30–60 s.
+
+```cmd
+git add -A
+git commit -m "mi cambio"
+git push
+```
