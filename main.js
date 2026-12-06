@@ -30,10 +30,28 @@ const PALETTES = {
   gold: { label: 'Oro Estelar', colors: ['#ffb300', '#ffe9a8', '#ff5e00'] },
 };
 
+/* ----------------------------------------------------------------------------
+   Detección de móvil / táctil
+   - Móviles: menos partículas y DPR limitado para mantener 60 FPS.
+   - ?mobile=1 fuerza el modo móvil (útil para verificar en escritorio).
+   ---------------------------------------------------------------------------- */
+const FORCE_MOBILE = new URLSearchParams(window.location.search).get('mobile') === '1';
+const IS_COARSE_POINTER = window.matchMedia
+  ? window.matchMedia('(pointer: coarse)').matches
+  : false;
+const IS_MOBILE =
+  FORCE_MOBILE ||
+  IS_COARSE_POINTER ||
+  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+
+// El CSS reutiliza esta clase para agrandar controles y quitar blur costoso
+document.body.classList.toggle('is-mobile', IS_MOBILE);
+
 const state = {
   mode: 'gravity', // gravity | fluid | morph | audio
   shape: 'sphere', // sphere | torus | text
-  count: 60000,
+  // En móvil arrancamos con menos partículas; el slider permite subir
+  count: IS_MOBILE ? 35000 : 60000,
   speed: 1,
   force: 1,
   size: 1.1,
@@ -52,7 +70,21 @@ const MODE_TARGETS = {
 
 const BASE_RADIUS = 34; // radio de la nube inicial
 const MAX_ATTRACTORS = 8; // pozos gravitatorios simultáneos
-const CAMERA_Z = 62;
+const CAMERA_FOV = 55;
+const CAMERA_Z = 62; // distancia de cámara en escritorio
+const CAMERA_MIN_Z = 34; // límite de zoom (rueda / pellizco)
+const CAMERA_MAX_Z = 110;
+// DPR máximo: en móvil 1.5 basta para verse nítido y ahorra mucha GPU
+const MAX_PIXEL_RATIO = IS_MOBILE ? 1.5 : 2;
+
+const getPixelRatio = () => Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+
+// En móvil vertical la FOV recorta la nube: alejamos la cámara lo justo
+// para que la esfera inicial (radio BASE_RADIUS) quepa con margen.
+const MOBILE_FRAME_Z = Math.max(
+  CAMERA_Z,
+  (BASE_RADIUS * 1.12) / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV) / 2)
+);
 
 /* ============================================================================
    2 · Referencias del DOM
@@ -106,19 +138,24 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(getPixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setClearColor(0x03040a, 1);
 
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(
-  55,
+  CAMERA_FOV,
   window.innerWidth / window.innerHeight,
   0.1,
   900
 );
-camera.position.set(0, 0, CAMERA_Z);
+
+// userZoomed evita que un resize (barra de URL del móvil) pise el zoom manual
+let userZoomed = false;
+const getFramedZ = () => (IS_MOBILE ? MOBILE_FRAME_Z : CAMERA_Z);
+
+camera.position.set(0, 0, getFramedZ());
 camera.lookAt(0, 0, 0);
 
 /* ============================================================================
@@ -458,7 +495,37 @@ function updatePointerFromEvent(clientX, clientY) {
   }
 }
 
+// Seguimiento de punteros activos: permite el pellizco con dos dedos
+const activePointers = new Map(); // pointerId -> { x, y }
+let pinchStartDist = 0;
+let pinchStartZ = CAMERA_Z;
+let suppressTap = false; // un gesto con 2+ dedos no fija pozos
+
+function getPinchDistance() {
+  const pts = [...activePointers.values()];
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
+
 canvas.addEventListener('pointermove', (event) => {
+  if (activePointers.has(event.pointerId)) {
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  }
+
+  // Dos dedos = zoom de cámara (no movemos el cursor de partículas)
+  if (activePointers.size >= 2) {
+    const dist = getPinchDistance();
+    if (dist > 0 && pinchStartDist > 0) {
+      camera.position.z = THREE.MathUtils.clamp(
+        pinchStartZ * (pinchStartDist / dist),
+        CAMERA_MIN_Z,
+        CAMERA_MAX_Z
+      );
+      userZoomed = true;
+    }
+    return;
+  }
+
   updatePointerFromEvent(event.clientX, event.clientY);
   pointerState.targetActive = 1;
 });
@@ -471,6 +538,23 @@ canvas.addEventListener('pointerdown', (event) => {
       /* ignorado */
     }
   }
+
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  // Segundo dedo: empieza el pellizco y anulamos cualquier "tap"
+  if (activePointers.size === 2) {
+    pinchStartDist = getPinchDistance();
+    pinchStartZ = camera.position.z;
+    suppressTap = true;
+    pointerState.targetActive = 0;
+    return;
+  }
+
+  if (activePointers.size > 2) {
+    suppressTap = true;
+    return;
+  }
+
   updatePointerFromEvent(event.clientX, event.clientY);
   pointerState.targetActive = 1;
   pointerState.downX = event.clientX;
@@ -481,48 +565,61 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 canvas.addEventListener('pointerup', (event) => {
-  updatePointerFromEvent(event.clientX, event.clientY);
+  activePointers.delete(event.pointerId);
 
-  const dx = event.clientX - pointerState.downX;
-  const dy = event.clientY - pointerState.downY;
-  const moved = Math.hypot(dx, dy);
-  const elapsedMs = performance.now() - pointerState.downTime;
+  // Toca/clic "limpio" -> fija un pozo (se ignora si venía de un pellizco)
+  if (!suppressTap && activePointers.size === 0) {
+    updatePointerFromEvent(event.clientX, event.clientY);
 
-  // Clic "limpio" -> fija un pozo (Shift o botón derecho = repulsor)
-  if (moved < 10 && elapsedMs < 420) {
-    const repel =
-      pointerState.downShift ||
-      pointerState.downButton === 2 ||
-      event.shiftKey ||
-      state.repel;
-    // Usa la posición objetivo (recién calculada) para no ir un frame por detrás
-    addAttractor(pointerState.target, repel ? -1 : 1);
+    const dx = event.clientX - pointerState.downX;
+    const dy = event.clientY - pointerState.downY;
+    const moved = Math.hypot(dx, dy);
+    const elapsedMs = performance.now() - pointerState.downTime;
+
+    // Shift, botón derecho o modo "Repeler" -> repulsor
+    if (moved < 10 && elapsedMs < 420) {
+      const repel =
+        pointerState.downShift ||
+        pointerState.downButton === 2 ||
+        event.shiftKey ||
+        state.repel;
+      // Usa la posición objetivo (recién calculada) para no ir un frame por detrás
+      addAttractor(pointerState.target, repel ? -1 : 1);
+    }
   }
 
-  if (event.pointerType === 'touch') {
-    pointerState.targetActive = 0;
+  if (activePointers.size < 2) pinchStartDist = 0;
+
+  if (activePointers.size === 0) {
+    suppressTap = false;
+    if (event.pointerType === 'touch') pointerState.targetActive = 0;
   }
 });
 
-canvas.addEventListener('pointerleave', () => {
+canvas.addEventListener('pointerleave', (event) => {
+  activePointers.delete(event.pointerId);
+  if (activePointers.size === 0) suppressTap = false;
   pointerState.targetActive = 0;
 });
 
-canvas.addEventListener('pointercancel', () => {
+canvas.addEventListener('pointercancel', (event) => {
+  activePointers.delete(event.pointerId);
+  if (activePointers.size === 0) suppressTap = false;
   pointerState.targetActive = 0;
 });
 
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-// Zoom con la rueda
+// Zoom con la rueda (escritorio)
 canvas.addEventListener(
   'wheel',
   (event) => {
     event.preventDefault();
+    userZoomed = true;
     camera.position.z = THREE.MathUtils.clamp(
       camera.position.z + event.deltaY * 0.03,
-      34,
-      110
+      CAMERA_MIN_Z,
+      CAMERA_MAX_Z
     );
   },
   { passive: false }
@@ -552,6 +649,13 @@ async function toggleMic() {
       throw new Error('getUserMedia no disponible');
     }
 
+    // iOS/Safari exige crear y reanudar el AudioContext DENTRO del gesto
+    // del usuario; por eso va antes de pedir permiso al micrófono.
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error('AudioContext no disponible');
+    audio.ctx = audio.ctx || new AudioCtx();
+    if (audio.ctx.state === 'suspended') await audio.ctx.resume();
+
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -559,10 +663,6 @@ async function toggleMic() {
         autoGainControl: false,
       },
     });
-
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    audio.ctx = audio.ctx || new AudioCtx();
-    if (audio.ctx.state === 'suspended') await audio.ctx.resume();
 
     audio.source = audio.ctx.createMediaStreamSource(stream);
     audio.analyser = audio.ctx.createAnalyser();
@@ -780,13 +880,17 @@ function onResize() {
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(getPixelRatio());
   renderer.setSize(width, height);
 
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(width, height);
 
   uniforms.uPixelRatio.value = renderer.getPixelRatio();
+
+  // Re-encuadra la nube si el usuario no ha hecho zoom manual
+  // (cambio de orientación, barra de URL del móvil, etc.)
+  if (!userZoomed) camera.position.z = getFramedZ();
 }
 
 let resizeTimeout = null;
@@ -796,6 +900,11 @@ window.addEventListener('resize', () => {
   resizeTimeout = setTimeout(() => {
     if (state.mode === 'morph' && state.shape === 'text') refreshTextTargets();
   }, 260);
+});
+
+// En iOS el tamaño real no está listo justo en el evento de rotación
+window.addEventListener('orientationchange', () => {
+  setTimeout(onResize, 250);
 });
 
 /* ============================================================================
@@ -822,8 +931,8 @@ afterimagePass.uniforms.damp.value = THREE.MathUtils.clamp(
   0.95
 );
 
-// En pantallas pequeñas arranca colapsado para no tapar la escena
-if (window.innerWidth < 720) {
+// En pantallas pequeñas / móvil arranca colapsado para no tapar la escena
+if (IS_MOBILE || window.innerWidth < 720) {
   ui.classList.add('collapsed');
   btnCollapse.textContent = '+';
 }

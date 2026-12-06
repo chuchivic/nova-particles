@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#03040a" />
   <title>NOVA · Partículas WebGL</title>
   <link rel="stylesheet" href="./style.css" />
@@ -112,9 +112,10 @@
   <!-- Botón flotante para volver a mostrar la UI -->
   <button id="btn-show" class="floating-btn">Mostrar UI (H)</button>
 
-  <!-- Pista de interacción -->
+  <!-- Pista de interacción (se adapta a ratón o táctil) -->
   <div id="hint" class="hint">
-    Arrastra para atraer · Clic para fijar un pozo · Shift + clic para repeler · Rueda para zoom
+    <span class="hint-fine">Arrastra para atraer · Clic para fijar un pozo · Shift + clic para repeler · Rueda para zoom</span>
+    <span class="hint-coarse">Arrastra para atraer · Toca para fijar un pozo · Pellizca para zoom</span>
   </div>
 
   <!-- Aviso flotante (toasts) -->

@@ -20,6 +20,11 @@
   --radius: 18px;
   --ui-width: 312px;
   --font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Zonas seguras (notch / isla dinámica / barra de gestos) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {
@@ -35,6 +40,8 @@ body {
   color: var(--text);
   font-family: var(--font);
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -57,7 +64,10 @@ body {
   width: 100%;
   height: 100%;
   cursor: crosshair;
-  touch-action: none;
+  touch-action: none; /* el pellizco lo gestiona main.js */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   z-index: 0;
 }
 
@@ -77,10 +87,11 @@ body {
    -------------------------------------------------------------------------- */
 .panel {
   position: fixed;
-  top: 18px;
-  right: 18px;
+  top: calc(18px + var(--safe-top));
+  right: calc(18px + var(--safe-right));
   width: var(--ui-width);
   max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px - var(--safe-top) - var(--safe-bottom));
   display: flex;
   flex-direction: column;
   z-index: 20;
@@ -152,6 +163,9 @@ body {
   padding: 6px 16px 14px;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   scrollbar-width: thin;
   scrollbar-color: rgba(140, 200, 255, 0.25) transparent;
 }
@@ -488,8 +502,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
    -------------------------------------------------------------------------- */
 .floating-btn {
   position: fixed;
-  top: 18px;
-  right: 18px;
+  top: calc(18px + var(--safe-top));
+  right: calc(18px + var(--safe-right));
   z-index: 19;
   padding: 10px 16px;
   font-family: inherit;
@@ -527,10 +541,11 @@ body.ui-hidden .floating-btn {
 .hint {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  bottom: calc(18px + var(--safe-bottom));
   transform: translateX(-50%);
   z-index: 15;
   padding: 8px 16px;
+  width: max-content; /* evita que el centrado con left:50% lo encoja */
   max-width: min(92vw, 620px);
   text-align: center;
   font-size: 10.5px;
@@ -546,13 +561,24 @@ body.ui-hidden .floating-btn {
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
 
+/* Pistas según el tipo de entrada: por defecto ratón, en móvil se cambia */
+.hint-fine {
+  display: inline;
+}
+
+.hint-coarse {
+  display: none;
+}
+
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 66px;
+  bottom: calc(66px + var(--safe-bottom));
   transform: translate(-50%, 14px);
   z-index: 30;
   padding: 10px 18px;
+  width: max-content;
+  max-width: min(92vw, 620px);
   font-size: 11.5px;
   letter-spacing: 0.08em;
   color: var(--text);
@@ -579,31 +605,103 @@ body.ui-hidden .floating-btn {
   }
 
   .panel {
-    top: 12px;
-    right: 12px;
+    top: calc(12px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
   }
 
   .floating-btn {
-    top: 12px;
-    right: 12px;
+    top: calc(12px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
   }
 
   .hint {
-    bottom: 12px;
-    font-size: 9.5px;
+    bottom: calc(12px + var(--safe-bottom));
+    font-size: 10px;
     padding: 7px 12px;
   }
 
   .toast {
-    bottom: 54px;
+    bottom: calc(54px + var(--safe-bottom));
   }
 }
 
 @media (max-width: 720px) and (orientation: portrait) {
   .panel {
     max-height: 62vh;
+    max-height: 62dvh;
   }
+}
+
+/* --------------------------------------------------------------------------
+   Ajustes táctiles (clase añadida desde main.js: móvil o ?mobile=1)
+   -------------------------------------------------------------------------- */
+body.is-mobile select,
+body.is-mobile #text-input {
+  font-size: 16px; /* evita el auto-zoom de iOS al enfocar un campo */
+}
+
+body.is-mobile input[type="range"] {
+  height: 32px; /* área táctil más cómoda */
+}
+
+body.is-mobile input[type="range"]::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+}
+
+body.is-mobile input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+}
+
+body.is-mobile .segment button {
+  padding: 10px 4px;
+  font-size: 11px;
+}
+
+body.is-mobile .btn {
+  padding: 12px;
+  font-size: 12px;
+}
+
+body.is-mobile .icon-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+}
+
+body.is-mobile .row-label {
+  font-size: 11px;
+}
+
+/* El blur de fondo sobre WebGL animado es muy caro en GPUs móviles */
+body.is-mobile .panel,
+body.is-mobile .floating-btn,
+body.is-mobile .hint,
+body.is-mobile .toast {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.is-mobile .panel,
+body.is-mobile .floating-btn {
+  background: var(--panel-bg-solid);
+}
+
+body.is-mobile .hint {
+  background: rgba(8, 12, 22, 0.82);
+  letter-spacing: 0.06em; /* la pista cabe en 2 líneas en pantallas de 390 px */
+}
+
+body.is-mobile .hint-fine {
+  display: none;
+}
+
+body.is-mobile .hint-coarse {
+  display: inline;
 }
 
 /* Reducción de movimiento para accesibilidad */
