@@ -1,0 +1,621 @@
+/* ==========================================================================
+   NOVA · Partículas WebGL
+   Estética oscura + glassmorphism sutil + acentos neón
+   ========================================================================== */
+
+:root {
+  --bg-0: #03040a;
+  --bg-1: #070b16;
+  --panel-bg: rgba(13, 18, 32, 0.55);
+  --panel-bg-solid: rgba(10, 14, 26, 0.92);
+  --border: rgba(140, 200, 255, 0.14);
+  --border-strong: rgba(140, 200, 255, 0.28);
+  --text: #e9f2ff;
+  --text-dim: #93a7c6;
+  --text-faint: #64789a;
+  --accent: #5ee7ff;
+  --accent-2: #b06bff;
+  --accent-3: #ff4fd8;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  --radius: 18px;
+  --ui-width: 312px;
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-0);
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  /* Halo de fondo sutil que se aprecia tras las partículas */
+  background:
+    radial-gradient(1200px 800px at 20% 10%, rgba(40, 70, 140, 0.20), transparent 60%),
+    radial-gradient(900px 700px at 85% 90%, rgba(120, 40, 150, 0.16), transparent 60%),
+    var(--bg-0);
+}
+
+/* --------------------------------------------------------------------------
+   Canvas principal
+   -------------------------------------------------------------------------- */
+#scene {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  z-index: 0;
+}
+
+/* Canvas oculto para muestrear texto */
+#text-canvas {
+  position: fixed;
+  left: -10000px;
+  top: -10000px;
+  width: 1400px;
+  height: 400px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Panel de control (glassmorphism)
+   -------------------------------------------------------------------------- */
+.panel {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  width: var(--ui-width);
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  animation: panel-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0));
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  font-weight: 700;
+  color: var(--text);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent), 0 0 22px rgba(94, 231, 255, 0.55);
+  animation: pulse-dot 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.72); opacity: 0.65; }
+}
+
+.brand-slash {
+  color: var(--text-faint);
+  margin: 0 2px;
+  font-weight: 400;
+}
+
+.panel-body {
+  padding: 6px 16px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 200, 255, 0.25) transparent;
+}
+
+.panel-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.panel-body::-webkit-scrollbar-thumb {
+  background: rgba(140, 200, 255, 0.22);
+  border-radius: 99px;
+}
+
+/* Panel colapsado */
+.panel.collapsed .panel-body {
+  display: none;
+}
+
+.panel.collapsed {
+  max-height: none;
+}
+
+/* Ocultar TODA la UI (modo inmersivo) */
+body.ui-hidden .panel {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+}
+
+body.ui-hidden .hint {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+}
+
+body.ui-hidden #scene {
+  cursor: none;
+}
+
+/* --------------------------------------------------------------------------
+   Secciones y etiquetas
+   -------------------------------------------------------------------------- */
+.group {
+  padding: 13px 0 11px;
+}
+
+.group + .group {
+  border-top: 1px solid rgba(140, 200, 255, 0.08);
+}
+
+.row-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.row-label b {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  text-shadow: 0 0 12px rgba(94, 231, 255, 0.45);
+}
+
+small {
+  display: block;
+  margin-top: 8px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* --------------------------------------------------------------------------
+   Selects
+   -------------------------------------------------------------------------- */
+select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 9px 32px 9px 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background-color: rgba(255, 255, 255, 0.04);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) calc(50% + 1px),
+    calc(100% - 12px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+select:hover {
+  border-color: var(--border-strong);
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(94, 231, 255, 0.16);
+}
+
+select option {
+  background: #0b1120;
+  color: var(--text);
+}
+
+/* --------------------------------------------------------------------------
+   Input de texto
+   -------------------------------------------------------------------------- */
+#text-input {
+  width: 100%;
+  margin-top: 9px;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#text-input::placeholder {
+  color: var(--text-faint);
+  letter-spacing: 0.1em;
+}
+
+#text-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(94, 231, 255, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   Sliders
+   -------------------------------------------------------------------------- */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(94, 231, 255, 0.55), rgba(176, 107, 255, 0.55));
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.6);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(94, 231, 255, 0.55), rgba(176, 107, 255, 0.55));
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, var(--accent) 60%, #2ba3c4 100%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 10px rgba(94, 231, 255, 0.9), 0 0 22px rgba(94, 231, 255, 0.4);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, var(--accent) 60%, #2ba3c4 100%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 10px rgba(94, 231, 255, 0.9), 0 0 22px rgba(94, 231, 255, 0.4);
+}
+
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+/* --------------------------------------------------------------------------
+   Segmentos (botones tipo píldora)
+   -------------------------------------------------------------------------- */
+.segment {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.segment.small {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 9px;
+}
+
+.segment button {
+  padding: 7px 4px;
+  font-family: inherit;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.segment button:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.segment button.active {
+  color: #04121a;
+  background: linear-gradient(135deg, var(--accent), #8ccfff);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 16px rgba(94, 231, 255, 0.45);
+}
+
+/* --------------------------------------------------------------------------
+   Botones
+   -------------------------------------------------------------------------- */
+.btn {
+  width: 100%;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease;
+}
+
+.btn:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 18px rgba(94, 231, 255, 0.18);
+}
+
+.btn:active {
+  transform: translateY(1px) scale(0.995);
+}
+
+.btn.active {
+  color: #04121a;
+  background: linear-gradient(135deg, var(--accent), #9be8ff);
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 22px rgba(94, 231, 255, 0.55);
+}
+
+.actions {
+  display: grid;
+  gap: 7px;
+}
+
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--border-strong);
+}
+
+/* --------------------------------------------------------------------------
+   Pie del panel
+   -------------------------------------------------------------------------- */
+.panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(140, 200, 255, 0.08);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-foot .sep {
+  opacity: 0.5;
+}
+
+/* --------------------------------------------------------------------------
+   Botón flotante "Mostrar UI"
+   -------------------------------------------------------------------------- */
+.floating-btn {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 19;
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s ease, background 0.2s ease;
+}
+
+body.ui-hidden .floating-btn {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.floating-btn:hover {
+  background: rgba(30, 40, 64, 0.85);
+}
+
+/* --------------------------------------------------------------------------
+   Pista inferior y toasts
+   -------------------------------------------------------------------------- */
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 8px 16px;
+  max-width: min(92vw, 620px);
+  text-align: center;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: rgba(8, 12, 22, 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(140, 200, 255, 0.1);
+  border-radius: 99px;
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 66px;
+  transform: translate(-50%, 14px);
+  z-index: 30;
+  padding: 10px 18px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  background: rgba(18, 26, 44, 0.92);
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* --------------------------------------------------------------------------
+   Responsive
+   -------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  :root {
+    --ui-width: min(92vw, 320px);
+  }
+
+  .panel {
+    top: 12px;
+    right: 12px;
+    max-height: calc(100vh - 24px);
+  }
+
+  .floating-btn {
+    top: 12px;
+    right: 12px;
+  }
+
+  .hint {
+    bottom: 12px;
+    font-size: 9.5px;
+    padding: 7px 12px;
+  }
+
+  .toast {
+    bottom: 54px;
+  }
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .panel {
+    max-height: 62vh;
+  }
+}
+
+/* Reducción de movimiento para accesibilidad */
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .floating-btn,
+  .hint,
+  .toast {
+    transition: none;
+  }
+
+  .panel {
+    animation: none;
+  }
+}

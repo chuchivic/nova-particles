@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#03040a" />
+  <title>NOVA · Partículas WebGL</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Canvas principal a pantalla completa -->
+  <canvas id="scene"></canvas>
+
+  <!-- ============================================================
+       Panel de control flotante y colapsable
+       ============================================================ -->
+  <aside id="ui" class="panel" aria-label="Controles de la simulación">
+    <header class="panel-head">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">NOVA<span class="brand-slash">/</span>PARTICLES</span>
+      </div>
+      <button id="btn-collapse" class="icon-btn" title="Colapsar panel" aria-label="Colapsar panel">−</button>
+    </header>
+
+    <div class="panel-body">
+      <!-- Modo -->
+      <section class="group">
+        <div class="row-label"><span>Modo de simulación</span></div>
+        <select id="mode">
+          <option value="gravity">🌌 Gravedad / Nebulosa</option>
+          <option value="fluid">💧 Vórtice de fluido</option>
+          <option value="morph">✳️ Morphing</option>
+          <option value="audio">🎧 Audio reactivo</option>
+        </select>
+      </section>
+
+      <!-- Morphing -->
+      <section class="group">
+        <div class="row-label"><span>Figura (Morphing)</span></div>
+        <div class="segment" id="shape-buttons">
+          <button type="button" data-shape="sphere" class="active">Esfera</button>
+          <button type="button" data-shape="torus">Toroide</button>
+          <button type="button" data-shape="text">Texto</button>
+        </div>
+        <input id="text-input" type="text" value="NOVA" maxlength="12" placeholder="Escribe un texto…"
+               spellcheck="false" autocomplete="off" />
+        <small>Se usa con la figura «Texto» en modo Morphing.</small>
+      </section>
+
+      <!-- Partículas -->
+      <section class="group">
+        <div class="row-label"><span>Partículas</span><b id="count-val">60.000</b></div>
+        <input id="count" type="range" min="10000" max="150000" step="5000" value="60000" />
+      </section>
+
+      <!-- Velocidad -->
+      <section class="group">
+        <div class="row-label"><span>Velocidad / Turbulencia</span><b id="speed-val">1.00</b></div>
+        <input id="speed" type="range" min="0" max="3" step="0.01" value="1" />
+      </section>
+
+      <!-- Fuerza del cursor -->
+      <section class="group">
+        <div class="row-label"><span>Fuerza del cursor</span><b id="force-val">1.00</b></div>
+        <input id="force" type="range" min="0" max="3" step="0.01" value="1" />
+        <div class="segment small" id="pointer-mode">
+          <button type="button" data-repel="false" class="active">Atraer</button>
+          <button type="button" data-repel="true">Repeler</button>
+        </div>
+      </section>
+
+      <!-- Tamaño -->
+      <section class="group">
+        <div class="row-label"><span>Tamaño de partícula</span><b id="size-val">1.10</b></div>
+        <input id="size" type="range" min="0.2" max="3" step="0.01" value="1.1" />
+      </section>
+
+      <!-- Estela -->
+      <section class="group">
+        <div class="row-label"><span>Estela / Persistencia</span><b id="trail-val">0.45</b></div>
+        <input id="trails" type="range" min="0" max="1" step="0.01" value="0.45" />
+      </section>
+
+      <!-- Paleta -->
+      <section class="group">
+        <div class="row-label"><span>Paleta de color</span></div>
+        <select id="palette">
+          <option value="cyberpunk">Cyberpunk Neón</option>
+          <option value="supernova">Supernova Fuego</option>
+          <option value="ocean">Océano Bioluminiscente</option>
+          <option value="gold">Oro Estelar</option>
+        </select>
+      </section>
+
+      <!-- Acciones -->
+      <section class="group actions">
+        <button id="btn-mic" type="button" class="btn">🎙 Micrófono</button>
+        <button id="btn-shot" type="button" class="btn">⤓ Guardar PNG</button>
+        <button id="btn-clear" type="button" class="btn">✕ Limpiar pozos</button>
+        <button id="btn-hide" type="button" class="btn">◱ Ocultar UI (H)</button>
+      </section>
+
+      <footer class="panel-foot">
+        <span id="fps">– FPS</span>
+        <span class="sep">·</span>
+        <span>GPU</span>
+      </footer>
+    </div>
+  </aside>
+
+  <!-- Botón flotante para volver a mostrar la UI -->
+  <button id="btn-show" class="floating-btn">Mostrar UI (H)</button>
+
+  <!-- Pista de interacción -->
+  <div id="hint" class="hint">
+    Arrastra para atraer · Clic para fijar un pozo · Shift + clic para repeler · Rueda para zoom
+  </div>
+
+  <!-- Aviso flotante (toasts) -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Canvas oculto usado para muestrear píxeles de texto -->
+  <canvas id="text-canvas" aria-hidden="true"></canvas>
+
+  <!-- Three.js vía CDN (import map) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
